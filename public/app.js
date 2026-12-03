@@ -191,11 +191,22 @@ const wsBase = () => (location.protocol === "https:" ? "wss://" : "ws://") + loc
 let qws = null, qTimer = null, cfg = {};
 fetch("/api/config").then(r => r.json()).then(c => { cfg = c || {}; }).catch(() => {});
 function leaveQueue() { clearTimeout(qTimer); if (qws) { try { qws.send(JSON.stringify({ t: "leave" })); qws.close(); } catch {} qws = null; } }
+
+// Turnstile (free bot check). Only active when the server advertises a site key.
+let tsKey;
+async function turnstileToken() {
+  if (tsKey === undefined) { try { tsKey = (await (await fetch("/api/config")).json()).turnstile || null; } catch { tsKey = null; } }
+  if (!tsKey) return undefined;
+  if (!window.turnstile) await new Promise(res => { const sc = document.createElement("script"); sc.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit"; sc.onload = res; sc.onerror = res; document.head.appendChild(sc); });
+  if (!window.turnstile) return undefined;
+  const box = $("ts"); box.innerHTML = "";
+  return new Promise(res => { const t = setTimeout(() => res(undefined), 30000); window.turnstile.render(box, { sitekey: tsKey, appearance: "interaction-only", callback: tok => { clearTimeout(t); res(tok); }, "error-callback": () => { clearTimeout(t); res(undefined); } }); });
+}
 function joinQueue() {
   show("queue"); $("qTitle").textContent = "Connecting..."; $("qSub").textContent = ""; $("qNote").textContent = ""; $("qLocal").hidden = true;
   let ws; try { ws = new WebSocket(wsBase() + "/ws/queue"); } catch { return queueFail("Could not open a connection."); }
   qws = ws;
-  ws.onopen = () => ws.send(JSON.stringify({ t: "join" }));
+  ws.onopen = async () => { const tk = await turnstileToken(); if (qws === ws && ws.readyState === 1) ws.send(JSON.stringify({ t: "join", turnstile: tk })); };
   ws.onmessage = ev => {
     const m = JSON.parse(ev.data);
     if (m.t === "queued") { $("qTitle").textContent = "Looking for an opponent"; $("qSub").textContent = m.waiting > 1 ? "Someone is here. Pairing you now..." : "You're first in line. We'll pair you with the next player who joins."; }

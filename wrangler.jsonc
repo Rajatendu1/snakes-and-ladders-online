@@ -8,5 +8,5 @@
     { "name": "MATCH", "class_name": "Match" }
   ] },
   "migrations": [ { "tag": "v1", "new_sqlite_classes": ["Matchmaker", "Match"] } ],
-  "vars": { "TURNSTILE_SITE_KEY": "" }
+  "vars": { "TURNSTILE_SITE_KEY": "0x4AAAAAAGeKjE3ikwLIpfW1" }
 }
