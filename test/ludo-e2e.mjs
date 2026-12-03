@@ -12,10 +12,13 @@ let endMsg = null, moves = 0; const state = M.map(() => ({ prog: null }));
 await new Promise(async (done, fail) => {
   const to = setTimeout(() => fail(new Error("timeout, moves=" + moves)), 100000);
   for (const m of M) {
-    const ws = await open("/ws/ludo/match/" + m.matchId + "?token=" + m.token), you = m.you; let pend = null, turn = 0;
+    const ws = await open("/ws/ludo/match/" + m.matchId + "?token=" + m.token), you = m.you; let asked = false, pend = null, turn = 0, sent = 0; const tx = o => { sent++; ws.send(JSON.stringify(o)); };
+    const ts = []; const rs = ws.send.bind(ws); ws.send = d => { ts.push(Date.now()); (globalThis.LOG ??= []).push(you + " " + d + " " + Date.now() % 100000); rs(d); };
+    ws.onclose = e => console.log("seat", you, "closed", e.code, e.reason, "msgs last1s", ts.filter(t => Date.now() - t < 1000).length, "total", ts.length, "\n" + LOG.slice(-9).join("\n"));
     ws.onmessage = ev => {
       const s = JSON.parse(ev.data);
-      if (s.t === "state") { turn = s.turn; if (s.started && s.turn === you && !s.pending) ws.send(JSON.stringify({ t: "roll" })); state[you].prog = s.prog; }
+      if (s.t === "state") { turn = s.turn; if (s.started && s.turn === you && !s.pending && !asked) { asked = true; ws.send(JSON.stringify({ t: "roll" })); } state[you].prog = s.prog; }
+      if (s.t === "rolled" || s.t === "moved") asked = false;
       if (s.t === "rolled" && s.player === you && s.legal.length > 1) { const g = newLudo(seatsFor(N)); g.prog = state[you].prog.map(r => r.slice()); g.turn = you; ws.send(JSON.stringify({ t: "move", tok: pickToken(g, s.roll, s.legal) })); }
       if (s.t === "moved") { moves++; state[you].prog = state[you].prog || []; if (s.tok !== null) { state[you].prog[s.player][s.tok] = s.to; s.captured.forEach(c => { state[you].prog[c.player][c.token] = -1; }); } if (s.next === you && s.winner === null) setTimeout(() => ws.send(JSON.stringify({ t: "roll" })), 150); }
       if (s.t === "error" || s.t === "out") console.log("seat", you, JSON.stringify(s).slice(0, 150)); if (s.t === "end" && !endMsg) { endMsg = s; clearTimeout(to); done(); }

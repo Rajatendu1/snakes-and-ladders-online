@@ -78,7 +78,7 @@ export class LudoMatch {
     const pair = new WebSocketPair(), [client, server] = Object.values(pair); server.accept();
     if (this.socks[idx]) { try { this.socks[idx].close(1000, "replaced"); } catch {} }
     this.socks[idx] = server; this.gone[idx] = null;
-    const ok = limiter(6, 1000);
+    const ok = limiter(12, 1000);
     server.addEventListener("message", ev => this.onMessage(idx, server, ev.data, ok).catch(err => console.error("ludo msg", String(err))));
     const bye = ev => { if (this.socks[idx] === server) { this.socks[idx] = null; if (!this.finished) { this.gone[idx] = Date.now(); this.broadcast({ t: "presence", player: idx, online: false }); this.schedule(); } } };
     server.addEventListener("close", bye); server.addEventListener("error", bye);
