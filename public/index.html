@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Snakes &amp; Ladders Online: free, fair, random opponent</title>
-<meta name="description" content="Free Snakes and Ladders against a random real opponent. No sign-up, no money. The server rolls the dice and you can verify every game.">
+<title>Free Games Online: play random opponents, no sign-up</title>
+<meta name="description" content="Free multiplayer games against random real opponents. No sign-up, no money. Starting with Snakes and Ladders, with provably fair dice.">
 <meta name="theme-color" content="#0b1220">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230b1220'/%3E%3Cpath d='M6 24C10 10 14 22 18 12S24 8 26 6' stroke='%232dd4bf' stroke-width='3.5' fill='none' stroke-linecap='round'/%3E%3Ccircle cx='26' cy='6' r='3' fill='%23fbbf24'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="style.css">
@@ -13,13 +13,24 @@
 <div class="bg" aria-hidden="true"></div>
 <main class="app">
   <header class="top">
-    <a class="brand" href="./" aria-label="Snakes and Ladders Online home"><span class="logo" aria-hidden="true"></span><span><b>Snakes &amp; Ladders</b><small>online, free, fair</small></span></a>
+    <a class="brand" href="./" aria-label="Free Games Online home"><span class="logo" aria-hidden="true"></span><span><b>Free Games</b><small>random opponents, always free</small></span></a>
     <div class="mini-stats" id="miniStats" hidden><span><b id="stW">0</b> wins</span><span><b id="stG">0</b> games</span></div>
   </header>
 
-  <!-- HOME -->
-  <section id="home" class="screen">
+  <!-- HUB -->
+  <section id="hub" class="screen">
     <div class="hero card">
+      <h1>Pick a game.<br><span>Beat a real person.</span></h1>
+      <p class="lead">Free multiplayer games with random opponents. No sign-up, no money, nothing to download.</p>
+    </div>
+    <div class="games" id="games"></div>
+    <div class="slot-host" id="sponsorHub"></div>
+  </section>
+
+  <!-- HOME (Snakes & Ladders landing) -->
+  <section id="home" class="screen" hidden>
+    <div class="hero card">
+      <p class="crumb"><button class="link" id="toHub">&larr; All games</button></p>
       <h1>Roll. Climb. Slide.<br><span>Win against a real person.</span></h1>
       <p class="lead">A free game of Snakes &amp; Ladders with a random opponent. No sign-up, no money, nothing to download.</p>
       <div class="actions">
@@ -33,7 +44,7 @@
       <div class="card tile"><i class="ic eye"></i><b>Verify any game</b><p>After each game, check that every roll matches the commitment. One click.</p></div>
       <div class="card tile"><i class="ic shield"></i><b>Random opponents only</b><p>No invites or rooms, so no friends to team up with. Guest names are random.</p></div>
     </div>
-    <aside class="sponsor" aria-label="Sponsor placeholder"><span class="tag">Sponsor slot</span><p><b>Your brand here.</b> Reserved for a clearly labelled sponsor.</p></aside>
+    <div class="slot-host" id="sponsorHome"></div>
   </section>
 
   <!-- QUEUE -->
@@ -72,7 +83,7 @@
   </section>
 
   <footer class="foot">
-    <p>Free to play. No accounts, no ads, no money in or out. Guest names are random and nothing personal is stored.</p>
+    <p>Free to play. No accounts, no ad networks, no money in or out. Guest names are random and nothing personal is stored. <a href="sponsors.html">Sponsor info</a></p>
   </footer>
 </main>
 <script type="module" src="app.js"></script>

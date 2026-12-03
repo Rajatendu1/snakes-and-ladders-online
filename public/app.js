@@ -16,7 +16,7 @@ function recordResult(won) { stats.games++; if (won) stats.wins++; try { localSt
 renderStats();
 
 // ---------------------------------------------------------------- screens
-function show(name) { for (const s of ["home", "queue", "game", "end"]) $(s).hidden = s !== name; window.scrollTo({ top: 0 }); }
+function show(name) { for (const s of ["hub", "home", "queue", "game", "end"]) $(s).hidden = s !== name; window.scrollTo({ top: 0 }); }
 
 // ---------------------------------------------------------------- board
 const pt = n => { const c = cell(n); return { x: c.col + 0.5, y: c.row + 0.5 }; };
@@ -218,6 +218,7 @@ function joinQueue() {
 }
 function queueFail(msg) { clearTimeout(qTimer); qws = null; $("qTitle").textContent = "Couldn't find a game"; $("qSub").textContent = msg; $("qLocal").hidden = false; }
 $("qCancel").onclick = () => { leaveQueue(); show("home"); };
+$("toHub").onclick = () => show("hub");
 $("qLocal").onclick = () => { leaveQueue(); localMatch().start(); };
 $("playOnline").onclick = joinQueue;
 $("playLocal").onclick = () => localMatch().start();
@@ -241,6 +242,42 @@ function connectMatch(id, token, you, names, attempt = 0) {
   ws.onerror = () => {};
   conn.id = id;
 }
+
+// ---- Game hub: add a game by adding an entry here (and its screens/logic). status "live" is playable.
+const GAMES = [
+  { id: "snakes", name: "Snakes & Ladders", tag: "Roll, climb, slide. 2 players, about 3 minutes.", status: "live", icon: "\u{1F3B2}", open: () => show("home") },
+  { id: "ludo", name: "Ludo", tag: "Race your tokens home.", status: "soon", icon: "\u{1F3AF}" },
+  { id: "more", name: "More games", tag: "Suggest one on GitHub.", status: "soon", icon: "\u2728" },
+];
+(function renderHub() {
+  const box = $("games");
+  for (const g of GAMES) {
+    const el = document.createElement(g.status === "live" ? "button" : "div");
+    el.className = "card game " + g.status; if (g.status === "live") el.onclick = g.open;
+    el.innerHTML = '<span class="gi" aria-hidden="true"></span><b></b><p></p><em></em>';
+    el.querySelector(".gi").textContent = g.icon; el.querySelector("b").textContent = g.name; el.querySelector("p").textContent = g.tag;
+    el.querySelector("em").textContent = g.status === "live" ? "Play" : "Coming soon";
+    box.appendChild(el);
+  }
+})();
+
+// ---- Sponsor slot: labelled, clickable, counted at /go/<id>. Config lives in src/sponsors.js.
+const post = body => { try { fetch("/api/m", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), keepalive: true }); } catch {} };
+(async function sponsors() {
+  let data = { sponsor: null, placeholder: "slot" };
+  try { data = await (await fetch("/api/sponsor")).json(); } catch {}
+  const sp = data.sponsor, id = sp ? sp.id : data.placeholder;
+  for (const host of [$("sponsorHub"), $("sponsorHome")]) {
+    const a = document.createElement("a"); a.className = "sponsor" + (sp ? "" : " empty"); a.href = "/go/" + encodeURIComponent(id);
+    if (sp) { a.target = "_blank"; a.rel = "sponsored nofollow noopener"; }
+    const tag = document.createElement("span"); tag.className = "tag"; tag.textContent = sp ? "Sponsored" : "Sponsor slot"; a.appendChild(tag);
+    if (sp && sp.logo && /^(\/|https:\/\/)/.test(sp.logo)) { const im = document.createElement("img"); im.src = sp.logo; im.alt = ""; im.width = 36; im.height = 36; im.referrerPolicy = "no-referrer"; a.appendChild(im); }
+    const p = document.createElement("p"); const b = document.createElement("b");
+    b.textContent = sp ? sp.name : "Your brand here."; p.appendChild(b); p.appendChild(document.createTextNode(" " + (sp ? sp.tagline : "Want to sponsor? See sponsor info.")));
+    a.appendChild(p); host.appendChild(a);
+  }
+  if (!sessionStorage.getItem("snl:visit")) { sessionStorage.setItem("snl:visit", "1"); post({ m: "visit" }); post({ m: "sponsor_view", id }); }
+})();
 // resume after refresh
-try { const s = JSON.parse(sessionStorage.getItem("snl:match") || "null"); if (s) { $("homeNote").textContent = "Reconnecting to your game..."; connectMatch(s.id, s.token, s.you, s.names); } } catch {}
+try { const s = JSON.parse(sessionStorage.getItem("snl:match") || "null"); if (s) { show("home"); $("homeNote").textContent = "Reconnecting to your game..."; connectMatch(s.id, s.token, s.you, s.names); } } catch {}
 if (new URLSearchParams(location.search).get("demo")) localMatch().start();

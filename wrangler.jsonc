@@ -2,11 +2,12 @@
   "name": "snakes-and-ladders-online",
   "main": "src/worker.js",
   "compatibility_date": "2026-11-01",
-  "assets": { "directory": "./public", "run_worker_first": ["/ws/*", "/api/*"] },
+  "assets": { "directory": "./public", "run_worker_first": ["/ws/*", "/api/*", "/go/*"] },
   "durable_objects": { "bindings": [
     { "name": "MATCHMAKER", "class_name": "Matchmaker" },
-    { "name": "MATCH", "class_name": "Match" }
+    { "name": "MATCH", "class_name": "Match" },
+    { "name": "STATS", "class_name": "Stats" }
   ] },
-  "migrations": [ { "tag": "v1", "new_sqlite_classes": ["Matchmaker", "Match"] } ],
+  "migrations": [ { "tag": "v1", "new_sqlite_classes": ["Matchmaker", "Match"] }, { "tag": "v2", "new_sqlite_classes": ["Stats"] } ],
   "vars": { "TURNSTILE_SITE_KEY": "0x4AAAAAAGeKjE3ikwLIpfW1" }
 }

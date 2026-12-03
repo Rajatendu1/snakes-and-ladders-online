@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sponsor info: Free Games Online</title>
+<meta name="description" content="Sponsor placements and live traffic numbers for Free Games Online.">
+<meta name="theme-color" content="#0b1220">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="bg" aria-hidden="true"></div>
+<main class="page">
+  <p><a href="./">&larr; Back to the games</a></p>
+  <h1>Sponsor info</h1>
+  <p class="lead">Free Games Online is a no-stakes pilot: free multiplayer games against random opponents. No accounts, no money in or out. This page is the media kit, and the numbers below are live from the site.</p>
+
+  <div class="card">
+    <h2>Live numbers</h2>
+    <p class="fine" id="statNote">Loading...</p>
+    <table>
+      <tr><th>Metric</th><th>Today</th><th>All time</th></tr>
+      <tr><td>Visits (sessions)</td><td class="num" id="v1">-</td><td class="num" id="v2">-</td></tr>
+      <tr><td>Games started</td><td class="num" id="m1">-</td><td class="num" id="m2">-</td></tr>
+      <tr><td>Sponsor slot views</td><td class="num" id="sv1">-</td><td class="num" id="sv2">-</td></tr>
+      <tr><td>Sponsor slot clicks</td><td class="num" id="sc1">-</td><td class="num" id="sc2">-</td></tr>
+      <tr><td>Click-through rate</td><td class="num" id="ctr1">-</td><td class="num" id="ctr2">-</td></tr>
+    </table>
+    <p class="fine">A visit counts once per browser session. Views and clicks include the placeholder slot until a sponsor is live. Counters only: no cookies, no profiles, no personal data.</p>
+  </div>
+
+  <div class="card" style="margin-top:14px">
+    <h2>What a sponsor gets</h2>
+    <ul>
+      <li>One clearly labelled "Sponsored" slot on the game picker and on each game's landing page, with your name, a one-line message, an optional logo and your link.</li>
+      <li>The link carries <code>rel="sponsored nofollow noopener"</code> and goes through a click counter, so you get click numbers you can check.</li>
+      <li>A copy of these stats for your campaign period.</li>
+    </ul>
+    <h2>Ground rules</h2>
+    <ul>
+      <li>Always labelled as sponsored. No fake game elements, no pop-ups, no auto-play audio.</li>
+      <li>No real-money gaming, betting or lottery advertisers. Players never pay or stake anything.</li>
+      <li>No prizes tied to winning or playing at this stage.</li>
+      <li>Honest scope: this is an early pilot with small traffic, and there is no audience demographic data. Pricing is not set yet.</li>
+    </ul>
+    <p>To talk about a slot, open an issue on <a href="https://github.com/Rajatendu1/snakes-and-ladders-online/issues">the project's GitHub page</a>. A direct contact will be added once the owner picks one.</p>
+  </div>
+</main>
+<script>
+const $ = id => document.getElementById(id), n = x => (x || 0).toLocaleString();
+fetch("/api/stats").then(r => r.json()).then(s => {
+  const t = s.today, d = (s.days || {})[t] || {}, T = s.totals || {};
+  const sum = (o, p) => Object.entries(o || {}).filter(([k]) => k.startsWith(p)).reduce((a, [, v]) => a + v, 0);
+  const row = (id, a, b) => { $(id + "1").textContent = n(a); $(id + "2").textContent = n(b); };
+  row("v", d.visit, T.visit); row("m", d.match, T.match);
+  const sv1 = sum(d, "sponsor_view"), sv2 = sum(T, "sponsor_view"), sc1 = sum(d, "sponsor_click"), sc2 = sum(T, "sponsor_click");
+  row("sv", sv1, sv2); row("sc", sc1, sc2);
+  $("ctr1").textContent = sv1 ? (100 * sc1 / sv1).toFixed(1) + "%" : "-"; $("ctr2").textContent = sv2 ? (100 * sc2 / sv2).toFixed(1) + "%" : "-";
+  $("statNote").textContent = s.since ? "Counting since " + s.since + " (UTC). Updated " + new Date(s.generatedAt).toUTCString() + "." : "No traffic recorded yet.";
+}).catch(() => { $("statNote").textContent = "Stats are unavailable right now."; });
+</script>
+</body>
+</html>

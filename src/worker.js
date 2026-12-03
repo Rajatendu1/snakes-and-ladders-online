@@ -1,3 +1,4 @@
+import { SPONSORS, DEMO, PLACEHOLDER_ID } from "./sponsors.js";
 import { newGame, applyRoll, rollFor, commitOf, randomSeedHex, toHex, TURN_MS } from "../public/engine.js";
 
 const ADJ = ["Brave", "Sneaky", "Lucky", "Calm", "Swift", "Jolly", "Quiet", "Bold", "Merry", "Clever", "Wild", "Gentle"];
@@ -18,10 +19,63 @@ function originOk(req, env) {
   try { return new URL(o).host === new URL(req.url).host; } catch { return false; }
 }
 
+function activeSponsor(env) { const list = env.DEMO_SPONSOR === "1" ? [DEMO, ...SPONSORS] : SPONSORS; return list.find(s => s.active && /^https:\/\//.test(s.url)) || null; }
+const statsDO = env => env.STATS.get(env.STATS.idFromName("global"));
+const today = () => new Date().toISOString().slice(0, 10);
+
+// ---------------------------------------------------------------- Stats (counters only, no personal data)
+// Per-day counters: visit, match, sponsor_view|id, sponsor_click|id. "uniq" = distinct salted-hash visitors per day (hash kept, IP never stored).
+export class Stats {
+  constructor(state) { this.s = state.storage; this.seen = new Map(); }
+  async fetch(req) {
+    const url = new URL(req.url);
+    if (url.pathname === "/inc") {
+      const m = url.searchParams.get("m") || "", k = url.searchParams.get("k") || "";
+      if (!/^(visit|match|sponsor_view\|[a-z0-9_-]{1,40}|sponsor_click\|[a-z0-9_-]{1,40})$/.test(m)) return new Response("bad", { status: 400 });
+      const day = today();
+      const key = "c:" + day + ":" + m;
+      await this.s.put(key, ((await this.s.get(key)) || 0) + 1);
+      if (k) { const uk = "u:" + day + ":" + m + ":" + k; if (!(await this.s.get(uk))) { await this.s.put(uk, 1); const ck = "cu:" + day + ":" + m; await this.s.put(ck, ((await this.s.get(ck)) || 0) + 1); } }
+      return new Response("ok");
+    }
+    if (url.pathname === "/stats") {
+      const c = await this.s.list({ prefix: "c:" }), cu = await this.s.list({ prefix: "cu:" });
+      const out = { since: null, days: {}, totals: {}, uniques: {} };
+      for (const [k, v] of c) { const [, d, m] = k.split(":"); (out.days[d] ||= {})[m] = v; out.totals[m] = (out.totals[m] || 0) + v; if (!out.since || d < out.since) out.since = d; }
+      for (const [k, v] of cu) { const [, d, m] = k.split(":"); (out.uniques[m] ||= {})[d] = v; }
+      out.uniqueTotals = Object.fromEntries(Object.entries(out.uniques).map(([m, o]) => [m, Object.values(o).reduce((a, b) => a + b, 0)]));
+      delete out.uniques; out.today = today(); out.generatedAt = new Date().toISOString();
+      return Response.json(out);
+    }
+    return new Response("not found", { status: 404 });
+  }
+}
+
 export default {
   async fetch(req, env) {
     const url = new URL(req.url);
     if (url.pathname === "/api/config") return Response.json({ turnstile: env.TURNSTILE_SITE_KEY || null }, { headers: { "cache-control": "no-store" } });
+    if (url.pathname === "/api/sponsor") { const sp = activeSponsor(env); return Response.json({ sponsor: sp ? { id: sp.id, name: sp.name, tagline: sp.tagline, logo: sp.logo || null } : null, placeholder: PLACEHOLDER_ID }, { headers: { "cache-control": "no-store" } }); }
+    if (url.pathname === "/api/stats") { const r = await statsDO(env).fetch("https://do/stats"); return new Response(r.body, { headers: { "content-type": "application/json", "cache-control": "public, max-age=60" } }); }
+    if (url.pathname === "/api/m" && req.method === "POST") {
+      if (!originOk(req, env)) return new Response("Forbidden", { status: 403 });
+      let b = {}; try { b = await req.json(); } catch {}
+      const ip = req.headers.get("CF-Connecting-IP") || "0";
+      const sp = activeSponsor(env), id = b.id === PLACEHOLDER_ID || (sp && b.id === sp.id) ? b.id : null;
+      const m = b.m === "visit" ? "visit" : b.m === "sponsor_view" && id ? "sponsor_view|" + id : null;
+      if (m) await statsDO(env).fetch("https://do/inc?m=" + encodeURIComponent(m) + "&k=" + (await sha256Hex(ip + (env.IP_SALT || "dev-salt"))).slice(0, 12));
+      return new Response(null, { status: 204 });
+    }
+    const go = url.pathname.match(/^\/go\/([a-z0-9_-]{1,40})$/);
+    if (go) {
+      const sp = activeSponsor(env), id = go[1];
+      let dest = null;
+      if (id === PLACEHOLDER_ID) dest = new URL("/sponsors.html", url).toString();
+      else if (sp && sp.id === id) dest = sp.url;
+      if (!dest) return new Response("Not found", { status: 404 });
+      await statsDO(env).fetch("https://do/inc?m=" + encodeURIComponent("sponsor_click|" + id) + "&k=" + (await sha256Hex((req.headers.get("CF-Connecting-IP") || "0") + (env.IP_SALT || "dev-salt"))).slice(0, 12));
+      return new Response(null, { status: 302, headers: { location: dest, "cache-control": "no-store", "referrer-policy": "no-referrer" } });
+    }
     const isQueue = url.pathname === "/ws/queue", m = url.pathname.match(/^\/ws\/match\/([a-f0-9]{32})$/);
     if (!isQueue && !m) return env.ASSETS.fetch(req);
     if (req.headers.get("Upgrade") !== "websocket") return new Response("Expected WebSocket", { status: 426 });
@@ -96,6 +150,7 @@ export class Matchmaker {
       this.recent.set([a.ip, b.ip].sort().join("|"), now);
       if (this.recent.size > 5000) this.recent.clear();
       [a, b].forEach((p, k) => { send(p.ws, { t: "matched", matchId: id, token: tokens[k], you: k, names }); p.queued = false; setTimeout(() => { try { p.ws.close(1000, "matched"); } catch {} }, 200); });
+      try { statsDO(this.env).fetch("https://do/inc?m=match").catch(() => {}); } catch {}
       return this.tryMatch();
     }
   }
