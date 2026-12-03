@@ -105,7 +105,7 @@ export class Matchmaker {
 // Server-authoritative game. Clients can only ask to roll on their turn. The server rolls from a committed seed.
 const START_WINDOW_MS = 60000, RECONNECT_GRACE_MS = 45000, MAX_IDLE_TURNS = 3, CLEANUP_MS = 10 * 60 * 1000;
 export class Match {
-  constructor(state) { this.state = state; this.g = null; this.socks = [null, null]; this.gone = [null, null]; this.finished = false; }
+  constructor(state, env) { this.state = state; this.turnMs = Number(env && env.TURN_MS) || TURN_MS; this.graceMs = Number(env && env.GRACE_MS) || RECONNECT_GRACE_MS; this.g = null; this.socks = [null, null]; this.gone = [null, null]; this.finished = false; }
   async fetch(req) {
     const url = new URL(req.url);
     if (url.pathname === "/init") {
@@ -131,7 +131,7 @@ export class Match {
     server.addEventListener("close", bye); server.addEventListener("error", bye);
     this.sendState(idx);
     this.broadcast({ t: "presence", player: idx, online: true }, idx);
-    if (!this.started && this.socks[0] && this.socks[1]) { this.started = true; this.deadline = Date.now() + TURN_MS; this.broadcastState(); await this.schedule(); }
+    if (!this.started && this.socks[0] && this.socks[1]) { this.started = true; this.deadline = Date.now() + this.turnMs; this.broadcastState(); await this.schedule(); }
     return new Response(null, { status: 101, webSocket: client });
   }
   snapshot(you) {
@@ -160,7 +160,7 @@ export class Match {
       const roll = await rollFor(this.seed, this.rolls.length);
       this.rolls.push(roll);
       const ev = applyRoll(this.g, roll);
-      this.deadline = Date.now() + TURN_MS;
+      this.deadline = Date.now() + this.turnMs;
       this.broadcast({ t: "roll", ...ev, deadline: this.deadline, serverNow: Date.now(), n: this.rolls.length });
       if (this.g.winner !== null) await this.end("win", this.g.winner); else await this.schedule();
     } finally { this.rolling = false; }
@@ -175,7 +175,7 @@ export class Match {
     const c = [];
     if (this.finished) c.push(this.endedAt + CLEANUP_MS);
     else if (!this.started) c.push(this.createdAt + START_WINDOW_MS);
-    else { c.push(this.deadline); this.gone.forEach(t => { if (t) c.push(t + RECONNECT_GRACE_MS); }); }
+    else { c.push(this.deadline); this.gone.forEach(t => { if (t) c.push(t + this.graceMs); }); }
     await this.state.storage.setAlarm(Math.max(Date.now() + 50, Math.min(...c)));
   }
   async alarm() {
@@ -183,7 +183,7 @@ export class Match {
     const now = Date.now();
     if (this.finished) { this.socks.forEach(s => { try { s && s.close(1000, "done"); } catch {} }); await this.state.storage.deleteAll(); return; }
     if (!this.started) return this.end("abandoned", null);
-    for (const i of [0, 1]) if (this.gone[i] && now >= this.gone[i] + RECONNECT_GRACE_MS) return this.end("disconnect", 1 - i);
+    for (const i of [0, 1]) if (this.gone[i] && now >= this.gone[i] + this.graceMs) return this.end("disconnect", 1 - i);
     if (now >= this.deadline) {
       const p = this.g.turn; this.idle[p]++;
       if (this.idle[p] >= MAX_IDLE_TURNS) return this.end("idle", 1 - p);
