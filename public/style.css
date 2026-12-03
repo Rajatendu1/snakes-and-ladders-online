@@ -80,6 +80,7 @@ button.game{cursor:pointer;transition:transform .12s,border-color .12s}button.ga
 a.sponsor{text-decoration:none;color:inherit;margin-top:14px;cursor:pointer;transition:border-color .12s}a.sponsor:hover,a.sponsor:focus-visible{border-color:var(--amber);outline:none}
 a.sponsor img{border-radius:8px;object-fit:cover}.sponsor .tag{flex:none;font-size:11px;text-transform:uppercase;letter-spacing:.1em;color:var(--amber);border:1px solid rgba(251,191,36,.5);border-radius:999px;padding:2px 8px}
 .page{max-width:760px;margin:0 auto;padding:24px 16px}.page h1{margin:.2em 0}.page table{border-collapse:collapse;width:100%;margin:10px 0}.page td,.page th{border-bottom:1px solid var(--line);padding:8px;text-align:left}.page a{color:var(--teal)}.num{font-variant-numeric:tabular-nums;font-weight:700}
+.foot a{color:var(--teal)}
 [hidden]{display:none!important}
 @media (max-width:520px){.trio{grid-template-columns:1fr}.dock{gap:10px;padding:10px}.btn.big{width:100%}.dice{width:58px;height:58px}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}

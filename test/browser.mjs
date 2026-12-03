@@ -20,7 +20,8 @@ async function tab(url) {
 }
 try {
   const a = await tab(BASE), b = await tab(BASE);
-  await sleep(1500);
+  await sleep(1500); await a.shot("/downloads/snl-hub-sponsored.png");
+  for (const t of [a, b]) await t.eval(`document.querySelector("#games button.game").click()`);
   await a.eval(`document.getElementById("playOnline").click()`); await sleep(300); await b.eval(`document.getElementById("playOnline").click()`);
   const visible = (t, id) => t.eval(`!document.getElementById("${id}").hidden`);
   for (let i = 0; i < 40 && !(await visible(a, "game") && await visible(b, "game")); i++) await sleep(250);

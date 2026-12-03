@@ -54,7 +54,8 @@ fetch("/api/stats").then(r => r.json()).then(s => {
   row("v", d.visit, T.visit); row("m", d.match, T.match);
   const sv1 = sum(d, "sponsor_view"), sv2 = sum(T, "sponsor_view"), sc1 = sum(d, "sponsor_click"), sc2 = sum(T, "sponsor_click");
   row("sv", sv1, sv2); row("sc", sc1, sc2);
-  $("ctr1").textContent = sv1 ? (100 * sc1 / sv1).toFixed(1) + "%" : "-"; $("ctr2").textContent = sv2 ? (100 * sc2 / sv2).toFixed(1) + "%" : "-";
+  const ctr = (c, v) => v && c <= v ? (100 * c / v).toFixed(1) + "%" : "n/a";
+  $("ctr1").textContent = ctr(sc1, sv1); $("ctr2").textContent = ctr(sc2, sv2);
   $("statNote").textContent = s.since ? "Counting since " + s.since + " (UTC). Updated " + new Date(s.generatedAt).toUTCString() + "." : "No traffic recorded yet.";
 }).catch(() => { $("statNote").textContent = "Stats are unavailable right now."; });
 </script>
