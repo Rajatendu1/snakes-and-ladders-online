@@ -1,3 +1,4 @@
+export { LudoQueue, LudoMatch } from "./ludo.js";
 import { computeRate, RATE } from "./pricing.js";
 import { SPONSORS, DEMO, PLACEHOLDER_ID } from "./sponsors.js";
 import { newGame, applyRoll, rollFor, commitOf, randomSeedHex, toHex, TURN_MS } from "../public/engine.js";
@@ -147,6 +148,14 @@ export default {
       if (!dest) return new Response("Not found", { status: 404 });
       await statsDO(env).fetch("https://do/inc?m=" + encodeURIComponent("sponsor_click|" + id) + "&k=" + (await sha256Hex((req.headers.get("CF-Connecting-IP") || "0") + (env.IP_SALT || "dev-salt"))).slice(0, 12));
       return new Response(null, { status: 302, headers: { location: dest, "cache-control": "no-store", "referrer-policy": "no-referrer" } });
+    }
+    const isLQ = url.pathname === "/ws/ludo/queue", lm = url.pathname.match(/^\/ws\/ludo\/match\/([a-f0-9]{32})$/);
+    if (isLQ || lm) {
+      if (req.headers.get("Upgrade") !== "websocket") return new Response("Expected WebSocket", { status: 426 });
+      if (!originOk(req, env)) return new Response("Forbidden", { status: 403 });
+      if (lm) return env.LUDO_MATCH.get(env.LUDO_MATCH.idFromName(lm[1])).fetch(req);
+      const h = new Headers(req.headers); h.set("x-ip-hash", (await sha256Hex((req.headers.get("CF-Connecting-IP") || "0.0.0.0") + (env.IP_SALT || "dev-salt"))).slice(0, 24));
+      return env.LUDO_QUEUE.get(env.LUDO_QUEUE.idFromName("global")).fetch(new Request(req, { headers: h }));
     }
     const isQueue = url.pathname === "/ws/queue", m = url.pathname.match(/^\/ws\/match\/([a-f0-9]{32})$/);
     if (!isQueue && !m) return env.ASSETS.fetch(req);

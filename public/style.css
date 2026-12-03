@@ -88,3 +88,9 @@ a.sponsor img{border-radius:8px;object-fit:cover}.sponsor .tag{flex:none;font-si
 .form{display:grid;gap:12px;margin-top:10px}.form label{display:grid;gap:6px;font-size:.9rem;color:#c8d3ee}
 .form input,.form textarea{background:#0e1830;border:1px solid #28365e;border-radius:10px;color:#eef3ff;padding:10px 12px;font:inherit}
 .form input:focus,.form textarea:focus{outline:2px solid var(--teal);outline-offset:1px}
+
+#lboard{width:100%;max-width:560px;display:block;margin:0 auto;touch-action:manipulation}
+.ltok{transition:transform .22s ease;cursor:default}.ltok.can{cursor:pointer;animation:pulse 0.9s infinite alternate}
+@keyframes pulse{from{filter:drop-shadow(0 0 0 #fff)}to{filter:drop-shadow(0 0 .35px #fff) drop-shadow(0 0 .5px #fff)}}
+.players.four{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+@media (prefers-reduced-motion:reduce){.ltok{transition:none;animation:none}}

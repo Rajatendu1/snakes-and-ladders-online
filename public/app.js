@@ -1,3 +1,4 @@
+import { initLudo } from "./ludo.js";
 import { SNAKES, LADDERS, TURN_MS, newGame, applyRoll, rollFor, commitOf, randomSeedHex, verifyGame, cell } from "./engine.js";
 
 const $ = id => document.getElementById(id);
@@ -16,7 +17,7 @@ function recordResult(won) { stats.games++; if (won) stats.wins++; try { localSt
 renderStats();
 
 // ---------------------------------------------------------------- screens
-function show(name) { for (const s of ["hub", "home", "queue", "game", "end"]) $(s).hidden = s !== name; window.scrollTo({ top: 0 }); }
+function show(name) { for (const s of ["hub", "home", "queue", "game", "end", "lhome", "lqueue", "lgame", "lend"]) $(s).hidden = s !== name; window.scrollTo({ top: 0 }); }
 
 // ---------------------------------------------------------------- board
 const pt = n => { const c = cell(n); return { x: c.col + 0.5, y: c.row + 0.5 }; };
@@ -194,12 +195,12 @@ function leaveQueue() { clearTimeout(qTimer); if (qws) { try { qws.send(JSON.str
 
 // Turnstile (free bot check). Only active when the server advertises a site key.
 let tsKey;
-async function turnstileToken() {
+async function turnstileToken(boxEl) {
   if (tsKey === undefined) { try { tsKey = (await (await fetch("/api/config")).json()).turnstile || null; } catch { tsKey = null; } }
   if (!tsKey) return undefined;
   if (!window.turnstile) await new Promise(res => { const sc = document.createElement("script"); sc.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit"; sc.onload = res; sc.onerror = res; document.head.appendChild(sc); });
   if (!window.turnstile) return undefined;
-  const box = $("ts"); box.innerHTML = "";
+  const box = boxEl || $("ts"); box.innerHTML = "";
   return new Promise(res => { const t = setTimeout(() => res(undefined), 30000); window.turnstile.render(box, { sitekey: tsKey, appearance: "interaction-only", callback: tok => { clearTimeout(t); res(tok); }, "error-callback": () => { clearTimeout(t); res(undefined); } }); });
 }
 function joinQueue() {
@@ -243,10 +244,12 @@ function connectMatch(id, token, you, names, attempt = 0) {
   conn.id = id;
 }
 
+initLudo({ $, show, esc, turnstileToken, wsBase, recordResult });
+
 // ---- Game hub: add a game by adding an entry here (and its screens/logic). status "live" is playable.
 const GAMES = [
   { id: "snakes", name: "Snakes & Ladders", tag: "Roll, climb, slide. 2 players, about 3 minutes.", status: "live", icon: "\u{1F3B2}", open: () => show("home") },
-  { id: "ludo", name: "Ludo", tag: "Race your tokens home.", status: "soon", icon: "\u{1F3AF}" },
+  { id: "ludo", name: "Ludo", tag: "Race your tokens home. 2 to 4 players.", status: "live", icon: "\u{1F3AF}", open: () => show("lhome") },
   { id: "more", name: "More games", tag: "Suggest one on GitHub.", status: "soon", icon: "\u2728" },
 ];
 (function renderHub() {
@@ -267,7 +270,7 @@ const post = body => { try { fetch("/api/m", { method: "POST", headers: { "conte
   let data = { sponsor: null, placeholder: "slot" };
   try { data = await (await fetch("/api/sponsor")).json(); } catch {}
   const sp = data.sponsor, id = sp ? sp.id : data.placeholder;
-  for (const host of [$("sponsorHub"), $("sponsorHome")]) {
+  for (const host of [$("sponsorHub"), $("sponsorHome"), $("sponsorLudo")]) {
     const a = document.createElement("a"); a.className = "sponsor" + (sp ? "" : " empty"); a.href = "/go/" + encodeURIComponent(id);
     if (sp) { a.target = "_blank"; a.rel = "sponsored nofollow noopener"; }
     const tag = document.createElement("span"); tag.className = "tag"; tag.textContent = sp ? "Sponsored" : "Sponsor slot"; a.appendChild(tag);

@@ -47,6 +47,38 @@
     <div class="slot-host" id="sponsorHome"></div>
   </section>
 
+  <!-- LUDO -->
+  <section id="lhome" class="screen" hidden>
+    <div class="hero card">
+      <p class="crumb"><button class="link" id="lToHub">&larr; All games</button></p>
+      <h1>Race home.<br><span>Ludo with real people.</span></h1>
+      <p class="lead">Free Ludo for 2 to 4 random players. Roll a 6 to leave the yard, send rivals' tokens home, get all four of yours home first. No sign-up, no money.</p>
+      <div class="actions"><button class="btn primary big" id="lPlay">Play online</button><button class="btn ghost big" id="lPractice">Practice vs computer</button></div>
+    </div>
+    <div class="trio">
+      <div class="card tile"><i class="ic d6"></i><b>The server rolls</b><p>Every roll comes from a seed committed before the game. Nobody can pick a number.</p></div>
+      <div class="card tile"><i class="ic eye"></i><b>Verify any game</b><p>Replay every roll and move after the game. One click.</p></div>
+      <div class="card tile"><i class="ic shield"></i><b>Random players only</b><p>No rooms or invites. 2 to 4 players, starting when four join or after a short wait.</p></div>
+    </div>
+    <div class="slot-host" id="sponsorLudo"></div>
+  </section>
+  <section id="lqueue" class="screen" hidden>
+    <div class="card center"><div class="spinner" aria-hidden="true"><i></i><i></i><i></i></div><h2 id="lqTitle">Finding players</h2><p class="lead" id="lqSub"></p>
+      <div class="actions center"><button class="btn ghost" id="lqCancel">Cancel</button><button class="btn primary" id="lqLocal" hidden>Play the computer instead</button></div>
+      <div id="lts" style="display:flex;justify-content:center;margin-top:12px"></div><p class="fine" id="lqNote" role="status"></p></div>
+  </section>
+  <section id="lgame" class="screen" hidden>
+    <div class="players four" id="lPlayers"></div>
+    <div class="board-wrap"><svg id="lboard" viewBox="0 0 15 15" role="img" aria-label="Ludo board"></svg></div>
+    <div class="dock card"><button class="dice" id="lDice" aria-label="Roll the dice" disabled><span id="lFace" aria-hidden="true"></span></button>
+      <div class="say"><p id="lTurn" class="turn"></p><p id="lLog" class="logline" aria-live="polite"></p></div><button class="btn primary" id="lRoll" disabled>Roll</button></div>
+    <p class="fine center-t"><button class="link" id="lResign">Leave game</button> <span id="lNote"></span></p>
+  </section>
+  <section id="lend" class="screen" hidden>
+    <div class="card center"><p class="kicker" id="lKicker"></p><h2 id="lTitle"></h2><p class="lead" id="lSub"></p>
+      <div class="actions center"><button class="btn primary" id="lAgain">Play again</button><button class="btn ghost" id="lVerify">Verify fairness</button></div><div id="lVerifyOut" class="verify" hidden></div></div>
+  </section>
+
   <!-- QUEUE -->
   <section id="queue" class="screen" hidden>
     <div class="card center">

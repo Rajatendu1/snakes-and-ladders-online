@@ -7,8 +7,10 @@
     { "name": "MATCHMAKER", "class_name": "Matchmaker" },
     { "name": "MATCH", "class_name": "Match" },
     { "name": "STATS", "class_name": "Stats" },
-    { "name": "INBOX", "class_name": "Inbox" }
+    { "name": "INBOX", "class_name": "Inbox" },
+    { "name": "LUDO_QUEUE", "class_name": "LudoQueue" },
+    { "name": "LUDO_MATCH", "class_name": "LudoMatch" }
   ] },
-  "migrations": [ { "tag": "v1", "new_sqlite_classes": ["Matchmaker", "Match"] }, { "tag": "v2", "new_sqlite_classes": ["Stats"] }, { "tag": "v3", "new_sqlite_classes": ["Inbox"] } ],
+  "migrations": [ { "tag": "v1", "new_sqlite_classes": ["Matchmaker", "Match"] }, { "tag": "v2", "new_sqlite_classes": ["Stats"] }, { "tag": "v3", "new_sqlite_classes": ["Inbox"] }, { "tag": "v4", "new_sqlite_classes": ["LudoQueue", "LudoMatch"] } ],
   "vars": { "TURNSTILE_SITE_KEY": "0x4AAAAAAGeKjE3ikwLIpfW1" }
 }
