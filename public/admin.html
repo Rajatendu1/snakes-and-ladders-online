@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><title>Inbox</title><link rel="stylesheet" href="style.css"></head>
+<body><div class="bg" aria-hidden="true"></div>
+<main class="page">
+  <h1>Sponsor inbox</h1>
+  <div class="card" id="login"><form class="form" id="lf"><label>Access key<input id="key" type="password" autocomplete="current-password" required></label><button class="btn primary" type="submit">Open</button><p class="fine" id="lm" role="status"></p></form></div>
+  <div id="list"></div>
+</main>
+<script>
+const $ = id => document.getElementById(id); let K = sessionStorage.getItem("adm") || "";
+async function load(del) {
+  const r = await fetch("/api/admin/enquiries" + (del ? "?delete=" + encodeURIComponent(del) : ""), { method: del ? "POST" : "GET", headers: { Authorization: "Bearer " + K } });
+  if (!r.ok) { sessionStorage.removeItem("adm"); $("login").hidden = false; $("lm").textContent = r.status === 429 ? "Too many attempts. Try later." : "That key did not work."; return; }
+  sessionStorage.setItem("adm", K); $("login").hidden = true;
+  const { items } = await r.json(), box = $("list"); box.textContent = "";
+  if (!items.length) { const p = document.createElement("p"); p.className = "fine"; p.textContent = "No enquiries yet."; box.appendChild(p); }
+  for (const e of items) {
+    const c = document.createElement("div"); c.className = "card"; c.style.marginTop = "12px";
+    const h = document.createElement("b"); h.textContent = e.name + (e.org ? " (" + e.org + ")" : ""); c.appendChild(h);
+    for (const t of [e.contact, new Date(e.at).toLocaleString(), e.message]) { const p = document.createElement("p"); p.textContent = t; p.style.whiteSpace = "pre-wrap"; c.appendChild(p); }
+    const d = document.createElement("button"); d.className = "btn ghost"; d.textContent = "Delete"; d.onclick = () => confirm("Delete this enquiry?") && load(e.id); c.appendChild(d); box.appendChild(c);
+  }
+}
+$("lf").onsubmit = ev => { ev.preventDefault(); K = $("key").value; $("key").value = ""; load(); };
+if (K) load(); 
+</script></body></html>

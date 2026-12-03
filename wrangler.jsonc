@@ -6,8 +6,9 @@
   "durable_objects": { "bindings": [
     { "name": "MATCHMAKER", "class_name": "Matchmaker" },
     { "name": "MATCH", "class_name": "Match" },
-    { "name": "STATS", "class_name": "Stats" }
+    { "name": "STATS", "class_name": "Stats" },
+    { "name": "INBOX", "class_name": "Inbox" }
   ] },
-  "migrations": [ { "tag": "v1", "new_sqlite_classes": ["Matchmaker", "Match"] }, { "tag": "v2", "new_sqlite_classes": ["Stats"] } ],
+  "migrations": [ { "tag": "v1", "new_sqlite_classes": ["Matchmaker", "Match"] }, { "tag": "v2", "new_sqlite_classes": ["Stats"] }, { "tag": "v3", "new_sqlite_classes": ["Inbox"] } ],
   "vars": { "TURNSTILE_SITE_KEY": "0x4AAAAAAGeKjE3ikwLIpfW1" }
 }

@@ -42,7 +42,27 @@
       <li>No prizes tied to winning or playing at this stage.</li>
       <li>Honest scope: this is an early pilot with small traffic, and there is no audience demographic data. Pricing is not set yet.</li>
     </ul>
-    <p>To talk about a slot, open an issue on <a href="https://github.com/Rajatendu1/snakes-and-ladders-online/issues">the project's GitHub page</a>. A direct contact will be added once the owner picks one.</p>
+    <p>Pricing is indicative and moves with real traffic. See the rate card below, then send an enquiry.</p>
+  </div>
+  <div class="card" id="rateCard" style="margin-top:14px" hidden>
+    <h2>Rate card (indicative)</h2>
+    <p class="lead" id="rcPrice"></p>
+    <p class="fine" id="rcWhy"></p>
+  </div>
+
+  <div class="card" style="margin-top:14px">
+    <h2>Sponsor enquiry</h2>
+    <p class="fine">No email address is published here. Your message goes to a private inbox and is read by the site owner only. It is never shared or used for marketing.</p>
+    <form id="enq" class="form" autocomplete="on">
+      <label>Your name<input name="name" maxlength="80" required autocomplete="name"></label>
+      <label>Company or brand (optional)<input name="org" maxlength="120" autocomplete="organization"></label>
+      <label>Email or phone, so we can reply<input name="contact" maxlength="160" required autocomplete="email"></label>
+      <label>What would you like to promote, and for how long?<textarea name="message" rows="4" maxlength="1500" required></textarea></label>
+      <input name="website" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px;height:0;width:0;opacity:0">
+      <div id="enqTs"></div>
+      <button class="btn primary" id="enqGo" type="submit">Send enquiry</button>
+      <p class="fine" id="enqMsg" role="status"></p>
+    </form>
   </div>
 </main>
 <script>
@@ -58,6 +78,30 @@ fetch("/api/stats").then(r => r.json()).then(s => {
   $("ctr1").textContent = ctr(sc1, sv1); $("ctr2").textContent = ctr(sc2, sv2);
   $("statNote").textContent = s.since ? "Counting since " + s.since + " (UTC). Updated " + new Date(s.generatedAt).toUTCString() + "." : "No traffic recorded yet.";
 }).catch(() => { $("statNote").textContent = "Stats are unavailable right now."; });
+
+fetch("/api/ratecard").then(r => r.json()).then(r => {
+  if (!r.enabled) return;
+  $("rateCard").hidden = false;
+  $("rcPrice").textContent = r.symbol + r.low.toLocaleString() + " to " + r.symbol + r.high.toLocaleString() + " per week";
+  $("rcWhy").textContent = "Based on about " + r.weeklyViews.toLocaleString() + " sponsor slot views per week (average of the last " + r.windowDays + " day(s) with data), at " + r.symbol + r.cpmLow + " to " + r.symbol + r.cpmHigh + " per 1,000 views, with a minimum of " + r.symbol + r.floorLow + " to " + r.symbol + r.floorHigh + ". Updates automatically as traffic changes. Indicative only; the final price is agreed in writing.";
+}).catch(() => {});
+let tsId = null, tsTok = "";
+fetch("/api/config").then(r => r.json()).then(c => {
+  if (!c.turnstile) return;
+  const sc = document.createElement("script"); sc.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
+  sc.onload = () => { tsId = turnstile.render($("enqTs"), { sitekey: c.turnstile, callback: t => { tsTok = t; }, "expired-callback": () => { tsTok = ""; } }); };
+  document.head.appendChild(sc);
+}).catch(() => {});
+$("enq").addEventListener("submit", async e => {
+  e.preventDefault(); const f = new FormData(e.target), btn = $("enqGo"); btn.disabled = true; $("enqMsg").textContent = "Sending...";
+  try {
+    const r = await fetch("/api/enquiry", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: f.get("name"), org: f.get("org"), contact: f.get("contact"), message: f.get("message"), website: f.get("website"), turnstile: tsTok }) });
+    const j = await r.json().catch(() => ({}));
+    if (j.ok) { e.target.reset(); $("enqMsg").textContent = "Thanks. Your enquiry was sent."; }
+    else { $("enqMsg").textContent = j.error || "Could not send. Please try again."; btn.disabled = false; }
+  } catch { $("enqMsg").textContent = "Could not send. Please check your connection and try again."; btn.disabled = false; }
+  if (window.turnstile && tsId !== null) { turnstile.reset(tsId); tsTok = ""; }
+});
 </script>
 </body>
 </html>

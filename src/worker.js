@@ -1,3 +1,4 @@
+import { computeRate, RATE } from "./pricing.js";
 import { SPONSORS, DEMO, PLACEHOLDER_ID } from "./sponsors.js";
 import { newGame, applyRoll, rollFor, commitOf, randomSeedHex, toHex, TURN_MS } from "../public/engine.js";
 
@@ -51,11 +52,82 @@ export class Stats {
   }
 }
 
+
+// ---------------------------------------------------------------- Inbox (sponsor enquiries, private; only readable with ADMIN_KEY)
+const ENQ_PER_IP_DAY = 3, ENQ_PER_DAY = 40, ENQ_MAX = 500, ADMIN_PER_HOUR = 30;
+export class Inbox {
+  constructor(state) { this.s = state.storage; }
+  async bump(key, limit, ttlMs, inc = 1) {
+    const now = Date.now(), cur = (await this.s.get(key)) || { n: 0, t: now };
+    if (now - cur.t > ttlMs) { cur.n = 0; cur.t = now; }
+    if (cur.n + inc > limit) return false;
+    cur.n += inc; await this.s.put(key, cur); return true;
+  }
+  async fetch(req) {
+    const url = new URL(req.url), ip = url.searchParams.get("ip") || "x";
+    if (url.pathname === "/submit" && req.method === "POST") {
+      const e = await req.json();
+      if (!(await this.bump("rl:" + ip, ENQ_PER_IP_DAY, 86400000))) return new Response("rate", { status: 429 });
+      if (!(await this.bump("rl:all", ENQ_PER_DAY, 86400000))) return new Response("rate", { status: 429 });
+      const list = await this.s.list({ prefix: "e:" });
+      if (list.size >= ENQ_MAX) return new Response("full", { status: 507 });
+      const id = Date.now().toString(36) + randHex(3);
+      await this.s.put("e:" + id, { id, at: new Date().toISOString(), name: e.name, org: e.org, contact: e.contact, message: e.message });
+      return new Response("ok");
+    }
+    if (url.pathname === "/guard") { const bad = Number(url.searchParams.get("bad") || 0); return new Response(null, { status: (await this.bump("adm:" + ip, ADMIN_PER_HOUR, 3600000, 1 + bad * 4)) ? 204 : 429 }); }
+    if (url.pathname === "/list") { const l = await this.s.list({ prefix: "e:" }); return Response.json({ items: [...l.values()].reverse() }); }
+    if (url.pathname === "/delete" && req.method === "POST") { await this.s.delete("e:" + (url.searchParams.get("id") || "").replace(/[^a-z0-9]/g, "")); return new Response("ok"); }
+    return new Response("not found", { status: 404 });
+  }
+}
+const inboxDO = env => env.INBOX.get(env.INBOX.idFromName("global"));
+async function turnstileOk(env, token) {
+  if (!env.TURNSTILE_SECRET) return true;
+  const r = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", { method: "POST", body: new URLSearchParams({ secret: env.TURNSTILE_SECRET, response: String(token || "") }) });
+  const j = await r.json().catch(() => ({})); return !!j.success;
+}
+const clean = (s, n) => String(s == null ? "" : s).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, "").trim().slice(0, n);
+async function adminGate(req, env) {
+  if (!env.ADMIN_KEY) return new Response("Not enabled", { status: 503 });
+  const ip = (await sha256Hex((req.headers.get("CF-Connecting-IP") || "0") + (env.IP_SALT || "dev-salt"))).slice(0, 16);
+  const key = (req.headers.get("Authorization") || "").replace(/^Bearer /, "");
+  const good = await sha256Hex(key) === await sha256Hex(env.ADMIN_KEY);
+  const g = await inboxDO(env).fetch("https://do/guard?ip=" + ip + "&bad=" + (good ? 0 : 1));
+  if (g.status === 429) return new Response("Too many attempts", { status: 429 });
+  return good ? null : new Response("Unauthorized", { status: 401 });
+}
+
 export default {
   async fetch(req, env) {
     const url = new URL(req.url);
     if (url.pathname === "/api/config") return Response.json({ turnstile: env.TURNSTILE_SITE_KEY || null }, { headers: { "cache-control": "no-store" } });
     if (url.pathname === "/api/sponsor") { const sp = activeSponsor(env); return Response.json({ sponsor: sp ? { id: sp.id, name: sp.name, tagline: sp.tagline, logo: sp.logo || null } : null, placeholder: PLACEHOLDER_ID }, { headers: { "cache-control": "no-store" } }); }
+    if (url.pathname === "/api/enquiry" && req.method === "POST") {
+      if (!originOk(req, env)) return new Response("Forbidden", { status: 403 });
+      const text = await req.text(); if (text.length > 6000) return new Response("Too big", { status: 413 });
+      let b = {}; try { b = JSON.parse(text); } catch { return new Response("Bad request", { status: 400 }); }
+      if (b.website) return Response.json({ ok: true }); // honeypot: pretend success
+      const e = { name: clean(b.name, 80), org: clean(b.org, 120), contact: clean(b.contact, 160), message: clean(b.message, 1500) };
+      if (!e.name || e.contact.length < 5 || e.message.length < 10) return Response.json({ ok: false, error: "Please fill in your name, a way to reach you, and a short message." }, { status: 400 });
+      if (!(await turnstileOk(env, b.turnstile))) return Response.json({ ok: false, error: "Bot check failed. Refresh and try again." }, { status: 400 });
+      const ip = (await sha256Hex((req.headers.get("CF-Connecting-IP") || "0") + (env.IP_SALT || "dev-salt"))).slice(0, 16);
+      const r = await inboxDO(env).fetch("https://do/submit?ip=" + ip, { method: "POST", body: JSON.stringify(e) });
+      if (r.status === 429) return Response.json({ ok: false, error: "Too many enquiries from here today. Please try again tomorrow." }, { status: 429 });
+      if (!r.ok) return Response.json({ ok: false, error: "The inbox is full right now. Please try later." }, { status: 503 });
+      return Response.json({ ok: true });
+    }
+    if (url.pathname === "/api/admin/enquiries") {
+      const bad = await adminGate(req, env); if (bad) return bad;
+      if (req.method === "POST") { const id = url.searchParams.get("delete") || ""; await inboxDO(env).fetch("https://do/delete?id=" + encodeURIComponent(id), { method: "POST" }); }
+      const r = await inboxDO(env).fetch("https://do/list"); return new Response(r.body, { headers: { "content-type": "application/json", "cache-control": "no-store" } });
+    }
+    if (url.pathname === "/api/ratecard") {
+      let preview = false; if (req.headers.get("Authorization")) { const bad = await adminGate(req, env); if (bad) return bad; preview = true; }
+      if (!RATE.enabled && !preview) return Response.json({ enabled: false }, { headers: { "cache-control": "no-store" } });
+      const st = await (await statsDO(env).fetch("https://do/stats")).json();
+      return Response.json({ enabled: RATE.enabled, preview, ...computeRate(st) }, { headers: { "cache-control": "no-store" } });
+    }
     if (url.pathname === "/api/stats") { const r = await statsDO(env).fetch("https://do/stats"); return new Response(r.body, { headers: { "content-type": "application/json", "cache-control": "public, max-age=60" } }); }
     if (url.pathname === "/api/m" && req.method === "POST") {
       if (!originOk(req, env)) return new Response("Forbidden", { status: 403 });

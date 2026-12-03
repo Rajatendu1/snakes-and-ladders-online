@@ -84,3 +84,7 @@ a.sponsor img{border-radius:8px;object-fit:cover}.sponsor .tag{flex:none;font-si
 [hidden]{display:none!important}
 @media (max-width:520px){.trio{grid-template-columns:1fr}.dock{gap:10px;padding:10px}.btn.big{width:100%}.dice{width:58px;height:58px}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+.form{display:grid;gap:12px;margin-top:10px}.form label{display:grid;gap:6px;font-size:.9rem;color:#c8d3ee}
+.form input,.form textarea{background:#0e1830;border:1px solid #28365e;border-radius:10px;color:#eef3ff;padding:10px 12px;font:inherit}
+.form input:focus,.form textarea:focus{outline:2px solid var(--teal);outline-offset:1px}
