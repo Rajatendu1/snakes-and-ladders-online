@@ -108,19 +108,20 @@ export function initLudo(ctx) {
 
   // ---- practice: you vs 3 computer players (clearly labelled)
   function localMatch() {
-    const seats = seatsFor(4), names = ["You", "Computer 1", "Computer 2", "Computer 3"]; let seed = randomSeedHex(), g = newLudo(seats), n = 0, finished = false, pend = null, commit = "", log = [], busyL = false;
+    const seats = seatsFor(4), names = ["You", "Computer 1", "Computer 2", "Computer 3"]; let seed = randomSeedHex(), g = newLudo(seats), n = 0, finished = false, pend = null, commit = "", log = [], busyL = false, inRoll = false;
     const api = {
       async start() { commit = await commitOf(seed); start(api, 0, names, seats, true); onServer({ t: "state", you: 0, names, seats, prog: g.prog, out: g.out, turn: 0, started: true, deadline: Date.now() + 25000, serverNow: Date.now(), commit, online: [true, true, true, true] }); },
-      send(m) { if (finished || busyL) return; if (m.t === "roll" && g.turn === 0 && !pend) roll(); else if (m.t === "move" && pend && g.turn === 0 && pend.legal.includes(m.tok)) { const r = pend.roll; pend = null; apply(r, m.tok); } else if (m.t === "resign") { finished = true; onServer({ t: "end", reason: "last_standing", winner: 1, seed, commit, log, outs: [], seats }); } },
+      send(m) { if (finished || busyL) return; if (m.t === "roll" && g.turn === 0 && !pend && !inRoll) roll(); else if (m.t === "move" && pend && g.turn === 0 && pend.legal.includes(m.tok)) { const r = pend.roll; pend = null; apply(r, m.tok); } else if (m.t === "resign") { finished = true; onServer({ t: "end", reason: "last_standing", winner: 1, seed, commit, log, outs: [], seats }); } },
       close() { finished = true; }
     };
     async function roll() {
-      busyL = true; const r = await rollFor(seed, n), legal = legalMoves(g, r), pl = g.turn; busyL = false;
+      if (inRoll) return; inRoll = true; busyL = true; const r = await rollFor(seed, n), legal = legalMoves(g, r), pl = g.turn; busyL = false;
       onServer({ t: "rolled", player: pl, roll: r, legal, deadline: Date.now() + 25000, serverNow: Date.now() });
       if (legal.length > 1 && pl === 0) { pend = { player: 0, roll: r, legal }; return; }
       setTimeout(() => apply(r, legal.length ? (legal.length === 1 ? legal[0] : pickToken(g, r, legal)) : null), 900);
     }
     function apply(r, tok) {
+      inRoll = false;
       const ev = applyMove(g, r, tok); n++; log.push({ r, k: tok === null ? -1 : tok });
       onServer({ t: "moved", ...ev, deadline: Date.now() + 25000, serverNow: Date.now(), n });
       if (g.winner !== null) { finished = true; return onServer({ t: "end", reason: "win", winner: g.winner, seed, commit, log, outs: [], seats }); }
