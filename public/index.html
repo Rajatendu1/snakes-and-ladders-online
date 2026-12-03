@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Snakes &amp; Ladders Online: free, fair, random opponent</title>
+<meta name="description" content="Free Snakes and Ladders against a random real opponent. No sign-up, no money. The server rolls the dice and you can verify every game.">
+<meta name="theme-color" content="#0b1220">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230b1220'/%3E%3Cpath d='M6 24C10 10 14 22 18 12S24 8 26 6' stroke='%232dd4bf' stroke-width='3.5' fill='none' stroke-linecap='round'/%3E%3Ccircle cx='26' cy='6' r='3' fill='%23fbbf24'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="bg" aria-hidden="true"></div>
+<main class="app">
+  <header class="top">
+    <a class="brand" href="./" aria-label="Snakes and Ladders Online home"><span class="logo" aria-hidden="true"></span><span><b>Snakes &amp; Ladders</b><small>online, free, fair</small></span></a>
+    <div class="mini-stats" id="miniStats" hidden><span><b id="stW">0</b> wins</span><span><b id="stG">0</b> games</span></div>
+  </header>
+
+  <!-- HOME -->
+  <section id="home" class="screen">
+    <div class="hero card">
+      <h1>Roll. Climb. Slide.<br><span>Win against a real person.</span></h1>
+      <p class="lead">A free game of Snakes &amp; Ladders with a random opponent. No sign-up, no money, nothing to download.</p>
+      <div class="actions">
+        <button class="btn primary big" id="playOnline">Play online</button>
+        <button class="btn ghost big" id="playLocal">Practice vs computer</button>
+      </div>
+      <p class="fine" id="homeNote"></p>
+    </div>
+    <div class="trio">
+      <div class="card tile"><i class="ic d6"></i><b>The server rolls</b><p>Dice come from the server, committed before the game starts. Nobody can edit a roll.</p></div>
+      <div class="card tile"><i class="ic eye"></i><b>Verify any game</b><p>After each game, check that every roll matches the commitment. One click.</p></div>
+      <div class="card tile"><i class="ic shield"></i><b>Random opponents only</b><p>No invites or rooms, so no friends to team up with. Guest names are random.</p></div>
+    </div>
+    <aside class="sponsor" aria-label="Sponsor placeholder"><span class="tag">Sponsor slot</span><p><b>Your brand here.</b> Reserved for a clearly labelled sponsor.</p></aside>
+  </section>
+
+  <!-- QUEUE -->
+  <section id="queue" class="screen" hidden>
+    <div class="card center">
+      <div class="spinner" aria-hidden="true"><i></i><i></i><i></i></div>
+      <h2 id="qTitle">Looking for an opponent</h2>
+      <p class="lead" id="qSub">This usually takes a few seconds when someone else is online.</p>
+      <div class="actions center"><button class="btn ghost" id="qCancel">Cancel</button><button class="btn primary" id="qLocal" hidden>Play the computer instead</button></div>
+      <p class="fine" id="qNote" role="status"></p>
+    </div>
+  </section>
+
+  <!-- GAME -->
+  <section id="game" class="screen" hidden>
+    <div class="players" id="players"></div>
+    <div class="board-wrap"><svg id="board" viewBox="0 -0.15 10 11.35" role="img" aria-label="Snakes and ladders board"></svg></div>
+    <div class="dock card">
+      <button class="dice" id="dice" aria-label="Roll the dice" disabled><span id="diceFace" aria-hidden="true"></span></button>
+      <div class="say"><p id="turnText" class="turn"></p><p id="logText" class="logline" aria-live="polite"></p></div>
+      <button class="btn primary" id="rollBtn" disabled>Roll</button>
+    </div>
+    <p class="fine center-t"><button class="link" id="resign">Resign</button> <span id="netNote"></span></p>
+  </section>
+
+  <!-- END -->
+  <section id="end" class="screen" hidden>
+    <div class="card center">
+      <p class="kicker" id="eKicker"></p>
+      <h2 id="eTitle"></h2>
+      <p class="lead" id="eSub"></p>
+      <div class="actions center"><button class="btn primary" id="again">Play again</button><button class="btn ghost" id="verify">Verify fairness</button></div>
+      <div id="verifyOut" class="verify" hidden></div>
+    </div>
+  </section>
+
+  <footer class="foot">
+    <p>Free to play. No accounts, no ads, no money in or out. Guest names are random and nothing personal is stored.</p>
+  </footer>
+</main>
+<script type="module" src="app.js"></script>
+</body>
+</html>

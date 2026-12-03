@@ -1,0 +1,194 @@
+import { newGame, applyRoll, rollFor, commitOf, randomSeedHex, toHex, TURN_MS } from "../public/engine.js";
+
+const ADJ = ["Brave", "Sneaky", "Lucky", "Calm", "Swift", "Jolly", "Quiet", "Bold", "Merry", "Clever", "Wild", "Gentle"];
+const ANIMAL = ["Otter", "Falcon", "Panda", "Gecko", "Lynx", "Heron", "Tiger", "Koala", "Fox", "Whale", "Mongoose", "Peacock"];
+const rnd = n => crypto.getRandomValues(new Uint32Array(1))[0] % n;
+const randomName = () => ADJ[rnd(ADJ.length)] + " " + ANIMAL[rnd(ANIMAL.length)];
+const randHex = n => toHex(crypto.getRandomValues(new Uint8Array(n)));
+async function sha256Hex(s) { return toHex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s))); }
+function safeEqual(a, b) { if (a.length !== b.length) return false; let d = 0; for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i); return d === 0; }
+const send = (ws, o) => { try { ws.send(JSON.stringify(o)); } catch {} };
+
+// Sliding-window limiter for one socket: max `n` messages per `ms`.
+function limiter(n, ms) { const t = []; return () => { const now = Date.now(); while (t.length && now - t[0] > ms) t.shift(); t.push(now); return t.length <= n; }; }
+
+function originOk(req, env) {
+  const o = req.headers.get("Origin");
+  if (!o) return env.ALLOW_NO_ORIGIN === "1";
+  try { return new URL(o).host === new URL(req.url).host; } catch { return false; }
+}
+
+export default {
+  async fetch(req, env) {
+    const url = new URL(req.url);
+    if (url.pathname === "/api/config") return Response.json({ turnstile: env.TURNSTILE_SITE_KEY || null }, { headers: { "cache-control": "no-store" } });
+    const isQueue = url.pathname === "/ws/queue", m = url.pathname.match(/^\/ws\/match\/([a-f0-9]{32})$/);
+    if (!isQueue && !m) return env.ASSETS.fetch(req);
+    if (req.headers.get("Upgrade") !== "websocket") return new Response("Expected WebSocket", { status: 426 });
+    if (!originOk(req, env)) return new Response("Forbidden", { status: 403 });
+    if (isQueue) {
+      const ip = req.headers.get("CF-Connecting-IP") || "0.0.0.0";
+      const h = new Headers(req.headers); h.set("x-ip-hash", (await sha256Hex(ip + (env.IP_SALT || "dev-salt"))).slice(0, 24));
+      return env.MATCHMAKER.get(env.MATCHMAKER.idFromName("global")).fetch(new Request(req, { headers: h }));
+    }
+    return env.MATCH.get(env.MATCH.idFromName(m[1])).fetch(req);
+  }
+};
+
+// ---------------------------------------------------------------- Matchmaker
+// One global queue. Pairs two waiting players at random-ish (first eligible pair), with guard rails.
+const MAX_QUEUE_PER_IP = 1, JOINS_PER_MIN_PER_IP = 6, REPAIR_COOLDOWN_MS = 3 * 60 * 1000, QUEUE_TTL_MS = 5 * 60 * 1000, MAX_QUEUE = 2000;
+export class Matchmaker {
+  constructor(state, env) { this.env = env; this.queue = []; this.recent = new Map(); this.joins = new Map(); }
+  async fetch(req) {
+    const pair = new WebSocketPair(), [client, server] = Object.values(pair);
+    server.accept();
+    const e = { alive: true, ws: server, ip: req.headers.get("x-ip-hash"), queued: false, ok: limiter(5, 5000), joinedAt: 0 };
+    server.addEventListener("message", ev => this.onMessage(e, ev.data));
+    const drop = () => { e.alive = false; this.queue = this.queue.filter(q => q !== e); };
+    server.addEventListener("close", drop); server.addEventListener("error", drop);
+    return new Response(null, { status: 101, webSocket: client });
+  }
+  async onMessage(e, data) {
+    try { await this.handle(e, data); } catch (err) { console.error("matchmaker error", String(err && err.stack || err)); }
+  }
+  async handle(e, data) {
+    if (typeof data !== "string" || data.length > 2000) return e.ws.close(1009, "too big");
+    if (!e.ok()) return e.ws.close(1008, "rate limit");
+    let m; try { m = JSON.parse(data); } catch { return e.ws.close(1003, "bad json"); }
+    if (m.t === "leave") { this.queue = this.queue.filter(q => q !== e); e.queued = false; return send(e.ws, { t: "left" }); }
+    if (m.t !== "join" || e.queued) return;
+    const now = Date.now();
+    // per-IP join rate and concurrent-queue limits
+    const js = (this.joins.get(e.ip) || []).filter(t => now - t < 60000); js.push(now); this.joins.set(e.ip, js);
+    if (js.length > JOINS_PER_MIN_PER_IP) return send(e.ws, { t: "error", code: "slow_down", msg: "Too many tries. Wait a minute." });
+    if (this.env.ALLOW_SAME_IP !== "1" && this.queue.filter(q => q.ip === e.ip).length >= MAX_QUEUE_PER_IP) return send(e.ws, { t: "error", code: "already_queued", msg: "You are already in the queue." });
+    if (this.queue.length >= MAX_QUEUE) return send(e.ws, { t: "error", code: "busy", msg: "Queue is full. Try again soon." });
+    if (this.env.TURNSTILE_SECRET) {
+      const r = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", { method: "POST", body: new URLSearchParams({ secret: this.env.TURNSTILE_SECRET, response: String(m.turnstile || "") }) });
+      const j = await r.json().catch(() => ({}));
+      if (!j.success) return send(e.ws, { t: "error", code: "bot_check", msg: "Bot check failed. Refresh and retry." });
+    }
+    e.queued = true; e.joinedAt = now; this.queue.push(e);
+    send(e.ws, { t: "queued", waiting: this.queue.length });
+    try { await this.tryMatch(); } catch (err) { console.error("tryMatch failed", String(err && err.stack || err)); }
+    this.queue.forEach(q => send(q.ws, { t: "queued", waiting: this.queue.length }));
+  }
+  eligible(a, b) {
+    if (!a.alive || !b.alive) return false;
+    if (a.ip === b.ip && this.env.ALLOW_SAME_IP !== "1") return false; // no playing yourself with two tabs
+    const k = [a.ip, b.ip].sort().join("|"), t = this.recent.get(k);
+    if (t && Date.now() - t < REPAIR_COOLDOWN_MS && this.env.ALLOW_SAME_IP !== "1") return false; // no farming the same pair
+    return true;
+  }
+  async tryMatch() {
+    const now = Date.now();
+    this.queue = this.queue.filter(q => q.alive && now - q.joinedAt < QUEUE_TTL_MS);
+    for (let i = 0; i < this.queue.length; i++) for (let j = i + 1; j < this.queue.length; j++) {
+      const a = this.queue[i], b = this.queue[j];
+      if (!this.eligible(a, b)) continue;
+      this.queue = this.queue.filter(q => q !== a && q !== b);
+      const id = randHex(16), names = [randomName(), randomName()];
+      if (names[0] === names[1]) names[1] += " II";
+      const tokens = [randHex(16), randHex(16)];
+      const r = await this.env.MATCH.get(this.env.MATCH.idFromName(id)).fetch("https://do/init", { method: "POST", body: JSON.stringify({ players: [0, 1].map(k => ({ token: tokens[k], name: names[k], ip: [a, b][k].ip })) }) });
+      if (!r.ok) { this.queue.unshift(a, b); return; }
+      this.recent.set([a.ip, b.ip].sort().join("|"), now);
+      if (this.recent.size > 5000) this.recent.clear();
+      [a, b].forEach((p, k) => { send(p.ws, { t: "matched", matchId: id, token: tokens[k], you: k, names }); p.queued = false; setTimeout(() => { try { p.ws.close(1000, "matched"); } catch {} }, 200); });
+      return this.tryMatch();
+    }
+  }
+}
+
+// ---------------------------------------------------------------- Match
+// Server-authoritative game. Clients can only ask to roll on their turn. The server rolls from a committed seed.
+const START_WINDOW_MS = 60000, RECONNECT_GRACE_MS = 45000, MAX_IDLE_TURNS = 3, CLEANUP_MS = 10 * 60 * 1000;
+export class Match {
+  constructor(state) { this.state = state; this.g = null; this.socks = [null, null]; this.gone = [null, null]; this.finished = false; }
+  async fetch(req) {
+    const url = new URL(req.url);
+    if (url.pathname === "/init") {
+      if (this.g || req.method !== "POST") return new Response("no", { status: 409 });
+      const { players } = await req.json();
+      if (!Array.isArray(players) || players.length !== 2) return new Response("bad", { status: 400 });
+      this.players = players; this.seed = randomSeedHex(); this.commit = await commitOf(this.seed);
+      this.g = newGame(2); this.rolls = []; this.idle = [0, 0]; this.started = false; this.deadline = null; this.createdAt = Date.now();
+      await this.schedule();
+      return new Response("ok");
+    }
+    if (!this.g) return new Response("Unknown match", { status: 404 });
+    const token = url.searchParams.get("token") || "";
+    const idx = this.players.findIndex(p => safeEqual(p.token, token));
+    if (idx < 0) return new Response("Forbidden", { status: 403 });
+    const pair = new WebSocketPair(), [client, server] = Object.values(pair);
+    server.accept();
+    if (this.socks[idx]) { try { this.socks[idx].close(1000, "replaced"); } catch {} }
+    this.socks[idx] = server; this.gone[idx] = null;
+    const ok = limiter(6, 1000);
+    server.addEventListener("message", ev => this.onMessage(idx, server, ev.data, ok));
+    const bye = () => { if (this.socks[idx] === server) { this.socks[idx] = null; if (!this.finished) { this.gone[idx] = Date.now(); this.broadcast({ t: "presence", player: idx, online: false }); this.schedule(); } } };
+    server.addEventListener("close", bye); server.addEventListener("error", bye);
+    this.sendState(idx);
+    this.broadcast({ t: "presence", player: idx, online: true }, idx);
+    if (!this.started && this.socks[0] && this.socks[1]) { this.started = true; this.deadline = Date.now() + TURN_MS; this.broadcastState(); await this.schedule(); }
+    return new Response(null, { status: 101, webSocket: client });
+  }
+  snapshot(you) {
+    return { t: "state", you, names: this.players.map(p => p.name), pos: this.g.pos, turn: this.g.turn, started: this.started, deadline: this.deadline, serverNow: Date.now(), commit: this.commit, rolls: this.rolls.length, history: this.rolls.slice(), online: this.socks.map(s => !!s), finished: this.finished };
+  }
+  sendState(i) { if (this.socks[i]) send(this.socks[i], this.snapshot(i)); }
+  broadcastState() { [0, 1].forEach(i => this.sendState(i)); }
+  broadcast(o, except) { this.socks.forEach((s, i) => { if (s && i !== except) send(s, o); }); }
+  async onMessage(idx, ws, data, ok) {
+    if (typeof data !== "string" || data.length > 200) return ws.close(1009, "too big");
+    if (!ok()) return ws.close(1008, "rate limit");
+    let m; try { m = JSON.parse(data); } catch { return ws.close(1003, "bad json"); }
+    if (m.t === "roll") {
+      if (this.finished || !this.started) return;
+      if (this.g.turn !== idx) return send(ws, { t: "error", code: "not_your_turn" });
+      if (this.rolling) return;
+      this.idle[idx] = 0;
+      await this.doRoll();
+    } else if (m.t === "resign" && !this.finished) {
+      await this.end("resign", 1 - idx);
+    }
+  }
+  async doRoll() {
+    this.rolling = true;
+    try {
+      const roll = await rollFor(this.seed, this.rolls.length);
+      this.rolls.push(roll);
+      const ev = applyRoll(this.g, roll);
+      this.deadline = Date.now() + TURN_MS;
+      this.broadcast({ t: "roll", ...ev, deadline: this.deadline, serverNow: Date.now(), n: this.rolls.length });
+      if (this.g.winner !== null) await this.end("win", this.g.winner); else await this.schedule();
+    } finally { this.rolling = false; }
+  }
+  async end(reason, winner) {
+    if (this.finished) return;
+    this.finished = true; this.endedAt = Date.now();
+    this.broadcast({ t: "end", reason, winner, seed: this.seed, commit: this.commit, rolls: this.rolls });
+    await this.schedule();
+  }
+  async schedule() {
+    const c = [];
+    if (this.finished) c.push(this.endedAt + CLEANUP_MS);
+    else if (!this.started) c.push(this.createdAt + START_WINDOW_MS);
+    else { c.push(this.deadline); this.gone.forEach(t => { if (t) c.push(t + RECONNECT_GRACE_MS); }); }
+    await this.state.storage.setAlarm(Math.max(Date.now() + 50, Math.min(...c)));
+  }
+  async alarm() {
+    if (!this.g) return;
+    const now = Date.now();
+    if (this.finished) { this.socks.forEach(s => { try { s && s.close(1000, "done"); } catch {} }); await this.state.storage.deleteAll(); return; }
+    if (!this.started) return this.end("abandoned", null);
+    for (const i of [0, 1]) if (this.gone[i] && now >= this.gone[i] + RECONNECT_GRACE_MS) return this.end("disconnect", 1 - i);
+    if (now >= this.deadline) {
+      const p = this.g.turn; this.idle[p]++;
+      if (this.idle[p] >= MAX_IDLE_TURNS) return this.end("idle", 1 - p);
+      return this.doRoll(); // idle player gets an automatic roll
+    }
+    await this.schedule();
+  }
+}
