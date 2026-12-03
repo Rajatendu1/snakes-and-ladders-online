@@ -40,14 +40,16 @@
       <li>Always labelled as sponsored. No fake game elements, no pop-ups, no auto-play audio.</li>
       <li>No real-money gaming, betting or lottery advertisers. Players never pay or stake anything.</li>
       <li>No prizes tied to winning or playing at this stage.</li>
-      <li>Honest scope: this is an early pilot with small traffic, and there is no audience demographic data. Pricing is not set yet.</li>
+      <li>Honest scope: this is an early pilot with small traffic, and there is no audience demographic data. Pricing is indicative and shown below.</li>
     </ul>
     <p>Pricing is indicative and moves with real traffic. See the rate card below, then send an enquiry.</p>
   </div>
   <div class="card" id="rateCard" style="margin-top:14px" hidden>
     <h2>Rate card (indicative)</h2>
+    <label class="fine" for="rcRegion">Region and currency</label> <select id="rcRegion" style="background:#0e1830;color:#eef3ff;border:1px solid #28365e;border-radius:8px;padding:6px 8px;margin-left:6px"></select>
     <p class="lead" id="rcPrice"></p>
     <p class="fine" id="rcWhy"></p>
+    <p class="fine"><a href="https://www.exchangerate-api.com" rel="noopener">Rates By Exchange Rate API</a></p>
   </div>
 
   <div class="card" style="margin-top:14px">
@@ -79,12 +81,20 @@ fetch("/api/stats").then(r => r.json()).then(s => {
   $("statNote").textContent = s.since ? "Counting since " + s.since + " (UTC). Updated " + new Date(s.generatedAt).toUTCString() + "." : "No traffic recorded yet.";
 }).catch(() => { $("statNote").textContent = "Stats are unavailable right now."; });
 
-fetch("/api/ratecard").then(r => r.json()).then(r => {
-  if (!r.enabled) return;
-  $("rateCard").hidden = false;
-  $("rcPrice").textContent = r.symbol + r.low.toLocaleString() + " to " + r.symbol + r.high.toLocaleString() + " per week";
-  $("rcWhy").textContent = "Based on about " + r.weeklyViews.toLocaleString() + " sponsor slot views per week (average of the last " + r.windowDays + " day(s) with data), at " + r.symbol + r.cpmLow + " to " + r.symbol + r.cpmHigh + " per 1,000 views, with a minimum of " + r.symbol + r.floorLow + " to " + r.symbol + r.floorHigh + ". Updates automatically as traffic changes. Indicative only; the final price is agreed in writing.";
-}).catch(() => {});
+let rcRegion = localStorage.getItem("rc:region") || "";
+function loadRate() {
+  fetch("/api/ratecard" + (rcRegion ? "?region=" + encodeURIComponent(rcRegion) : "")).then(r => r.json()).then(r => {
+    if (!r.enabled) return;
+    $("rateCard").hidden = false;
+    const sel = $("rcRegion"), cur = rcRegion || r.detected;
+    if (!sel.options.length) { r.regions.forEach(x => sel.add(new Option(x.name + " (" + x.cur + ")", x.id))); sel.onchange = () => { rcRegion = sel.value; localStorage.setItem("rc:region", rcRegion); loadRate(); }; }
+    sel.value = cur;
+    const m = x => r.region.sym + x.toLocaleString();
+    $("rcPrice").textContent = m(r.low) + " to " + m(r.high) + " per week";
+    $("rcWhy").textContent = "For " + r.region.name + " (" + r.region.cur + "). Regional factor x" + r.region.mult + " on the India base of \u20B9" + r.cpmLowInr + " to \u20B9" + r.cpmHighInr + " per 1,000 sponsor slot views (minimum \u20B9" + r.floorLowInr + " to \u20B9" + r.floorHighInr + " a week), " + (r.region.cur === "INR" ? "" : (r.fx.live ? "converted at the live rate of \u20B9" + r.inrPerUnit + " per " + r.region.cur + " (rates of " + r.fx.date + ")" : "converted at a fixed fallback rate of about \u20B9" + r.inrPerUnit + " per " + r.region.cur + " (live rates unavailable)") + ".") + " Based on " + (r.basis === "region" ? "this region's own traffic: about " : "overall traffic: about ") + r.weeklyViews.toLocaleString() + " slot views a week (last " + r.windowDays + " day(s) with data). Updates automatically as traffic changes. Indicative only; the final price and currency are agreed in writing.";
+  }).catch(() => {});
+}
+loadRate();
 let tsId = null, tsTok = "";
 fetch("/api/config").then(r => r.json()).then(c => {
   if (!c.turnstile) return;

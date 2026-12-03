@@ -1,5 +1,5 @@
 export { LudoQueue, LudoMatch } from "./ludo.js";
-import { computeRate, RATE } from "./pricing.js";
+import { computeRate, RATE, REGIONS, regionOf } from "./pricing.js";
 import { SPONSORS, DEMO, PLACEHOLDER_ID } from "./sponsors.js";
 import { newGame, applyRoll, rollFor, commitOf, randomSeedHex, toHex, TURN_MS } from "../public/engine.js";
 
@@ -12,6 +12,17 @@ async function sha256Hex(s) { return toHex(await crypto.subtle.digest("SHA-256",
 function safeEqual(a, b) { if (a.length !== b.length) return false; let d = 0; for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i); return d === 0; }
 const send = (ws, o) => { try { ws.send(JSON.stringify(o)); } catch {} };
 
+// Live FX (USD base) from ExchangeRate-API open access (free, no key, caching and commercial use allowed, attribution required). Cached 6h per isolate and in the edge cache; null on failure so pricing falls back to the fixed rates.
+let FX = null;
+async function getFx(env) {
+  const now = Date.now(); if (FX && now - FX.at < 6 * 3600e3) return FX.v;
+  try {
+    const r = await fetch("https://open.er-api.com/v6/latest/USD", { cf: { cacheTtl: 21600, cacheEverything: true } });
+    const j = await r.json();
+    if (j.result === "success" && j.rates && j.rates.INR) { const v = { rates: j.rates, date: new Date(j.time_last_update_unix * 1000).toISOString().slice(0, 10) }; FX = { at: now, v }; return v; }
+  } catch {}
+  if (FX) return FX.v; FX = { at: now - 5 * 3600e3, v: null }; return null; // retry in about an hour
+}
 // Sliding-window limiter for one socket: max `n` messages per `ms`.
 function limiter(n, ms) { const t = []; return () => { const now = Date.now(); while (t.length && now - t[0] > ms) t.shift(); t.push(now); return t.length <= n; }; }
 
@@ -33,7 +44,7 @@ export class Stats {
     const url = new URL(req.url);
     if (url.pathname === "/inc") {
       const m = url.searchParams.get("m") || "", k = url.searchParams.get("k") || "";
-      if (!/^(visit|match|sponsor_view\|[a-z0-9_-]{1,40}|sponsor_click\|[a-z0-9_-]{1,40})$/.test(m)) return new Response("bad", { status: 400 });
+      if (!/^(visit|match|sponsor_view\|[a-z0-9_-]{1,40}|sponsor_click\|[a-z0-9_-]{1,40}|rv\|[A-Z]{2})$/.test(m)) return new Response("bad", { status: 400 });
       const day = today();
       const key = "c:" + day + ":" + m;
       await this.s.put(key, ((await this.s.get(key)) || 0) + 1);
@@ -126,8 +137,10 @@ export default {
     if (url.pathname === "/api/ratecard") {
       let preview = false; if (req.headers.get("Authorization")) { const bad = await adminGate(req, env); if (bad) return bad; preview = true; }
       if (!RATE.enabled && !preview) return Response.json({ enabled: false }, { headers: { "cache-control": "no-store" } });
-      const st = await (await statsDO(env).fetch("https://do/stats")).json();
-      return Response.json({ enabled: RATE.enabled, preview, ...computeRate(st) }, { headers: { "cache-control": "no-store" } });
+      const st = await (await statsDO(env).fetch("https://do/stats")).json(), fx = await getFx(env);
+      const cc = String((req.cf && req.cf.country) || env.TEST_COUNTRY || "").toUpperCase(), asked = url.searchParams.get("region");
+      const region = REGIONS[asked] ? asked : regionOf(cc);
+      return Response.json({ enabled: RATE.enabled, preview, detected: regionOf(cc), ...computeRate(st, region, RATE, fx) }, { headers: { "cache-control": "no-store" } });
     }
     if (url.pathname === "/api/stats") { const r = await statsDO(env).fetch("https://do/stats"); return new Response(r.body, { headers: { "content-type": "application/json", "cache-control": "public, max-age=60" } }); }
     if (url.pathname === "/api/m" && req.method === "POST") {
@@ -136,7 +149,9 @@ export default {
       const ip = req.headers.get("CF-Connecting-IP") || "0";
       const sp = activeSponsor(env), id = b.id === PLACEHOLDER_ID || (sp && b.id === sp.id) ? b.id : null;
       const m = b.m === "visit" ? "visit" : b.m === "sponsor_view" && id ? "sponsor_view|" + id : null;
-      if (m) await statsDO(env).fetch("https://do/inc?m=" + encodeURIComponent(m) + "&k=" + (await sha256Hex(ip + (env.IP_SALT || "dev-salt"))).slice(0, 12));
+      const kk = (await sha256Hex(ip + (env.IP_SALT || "dev-salt"))).slice(0, 12);
+      if (m) await statsDO(env).fetch("https://do/inc?m=" + encodeURIComponent(m) + "&k=" + kk);
+      if (m && m.startsWith("sponsor_view")) { const cc = String((req.cf && req.cf.country) || env.TEST_COUNTRY || "XX").toUpperCase(); await statsDO(env).fetch("https://do/inc?m=" + encodeURIComponent("rv|" + (/^[A-Z]{2}$/.test(cc) ? cc : "XX")) + "&k=" + kk); }
       return new Response(null, { status: 204 });
     }
     const go = url.pathname.match(/^\/go\/([a-z0-9_-]{1,40})$/);
